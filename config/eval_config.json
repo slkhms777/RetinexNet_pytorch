@@ -1,0 +1,15 @@
+{
+    "phase": "test", 
+   
+    "use_gpu": true,
+    "gpu_idx": 0,
+
+    "epochs": 100,
+    "num_workers": 4,
+
+    "checkpoint_dir": "./checkpoint",
+
+    "test_dir": "dataset/lol_dataset",
+    "save_dir": "./test_results",
+    "decom": 0
+}

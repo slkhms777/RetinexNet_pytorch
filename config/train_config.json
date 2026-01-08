@@ -1,0 +1,22 @@
+{  
+    "phase": "train",
+
+    "use_gpu": true,
+    "gpu_idx": 0,
+
+    "epochs": 100,
+    "batch_size": 16,
+    "patch_size": 48,
+    "start_lr": 0.001,
+    "eval_every_epoch": 20,
+
+    "data_dir": "dataset/lol_dataset",
+    "num_workers": 4,
+
+    "checkpoint_dir": "./checkpoint",
+    "sample_dir": "./sample",
+
+    "test_dir": null,
+    "save_dir": "./test_results",
+    "decom": 0
+}
