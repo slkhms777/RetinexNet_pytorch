@@ -7,7 +7,7 @@ from train import train_retinex
 from test import test_retinex
 import argparse
 
-def main(config_path='config/eval_config.json'):
+def main(config_path='config/test_config.json'):
     # 加载配置
     config = load_config(config_path)
     
@@ -31,8 +31,8 @@ def main(config_path='config/eval_config.json'):
 
 if __name__ == '__main__':
     argparse = argparse.ArgumentParser()
-    argparse.add_argument('--config', type=str, default='config/eval_config.json', help='Path to the config file')
+    argparse.add_argument('--config', type=str, default='config/test_config.json', help='Path to the config file')
     args = argparse.parse_args()
     config_path = 'config/train_config.json'
-    config_path = 'config/eval_config.json'
+    config_path = 'config/test_config.json'
     main(config_path)
