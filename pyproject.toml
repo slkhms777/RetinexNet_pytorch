@@ -1,11 +1,10 @@
 [project]
-name = "retinexnet-pytorch"
+name = "RetinexNet-pytorch"
 version = "0.1.0"
-description = "Add your description here"
+description = "天津大学2025秋季图像处理实验四：图像增强——RetinexNet的PyTorch实现"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "httpx[socks]>=0.28.1",
     "torch>=2.7.1",
     "torchaudio>=2.7.1",
     "torchvision>=0.22.1",

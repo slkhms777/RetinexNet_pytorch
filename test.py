@@ -1,10 +1,8 @@
 import os
 import json
 import torch
-from models import LowlightEnhance
+from models import *
 from utils import *
-from train import train_retinex
-from test import test_retinex
 
 def test_retinex(config, device):
     """"""
@@ -15,7 +13,7 @@ def test_retinex(config, device):
         return
     
     # 创建保存目录
-    os.makedirs(config['save_dir'], exist_ok=True)
+    os.makedirs(config['sample_dir'], exist_ok=True)
     
     # 初始化模型
     enhancer = LowlightEnhance(device=device)
@@ -39,8 +37,8 @@ def test_retinex(config, device):
     # 执行测试
     enhancer.test(
         test_loader=test_loader,
-        save_dir=config['save_dir'],
+        sample_dir=config['sample_dir'],
         decom_flag=bool(config['decom'])
     )
     
-    print(f"[*] Testing completed! Results saved to {config['save_dir']}")
+    print(f"[*] Testing completed! Results saved to {config['sample_dir']}")

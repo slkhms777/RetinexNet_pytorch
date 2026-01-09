@@ -1,9 +1,8 @@
 import os
 import json
 import torch
-from models import LowlightEnhance
-from utils import get_lol_dataloader
-
+from models import *
+from utils import *
 def train_retinex(config, device):
     """训练RetinexNet模型"""
     print("[*] Starting training...")
@@ -22,7 +21,8 @@ def train_retinex(config, device):
         split='train',
         batch_size=config['batch_size'],
         shuffle=True,
-        num_workers=config['num_workers']
+        num_workers=config['num_workers'],
+        patch_size=config['patch_size']
     )
     
     print("[*] Loading evaluation data...")
@@ -41,11 +41,13 @@ def train_retinex(config, device):
     print("\n[*] Phase 1: Training DecomNet...")
     enhancer.train(
         train_loader=train_loader,
-        eval_loader=eval_loader,
+        eval_loader=None,
         epochs=config['epochs'],
-        lr=config['start_lr'],
+        start_lr=config['start_lr'],
         save_dir=os.path.join(config['checkpoint_dir'], 'Decom'),
-        phase='Decom'
+        sample_dir = config['sample_dir'],
+        phase='Decom',
+        accumulation_step=config['accumulation_step']
     )
     
     # 加载训练好的DecomNet
@@ -59,9 +61,11 @@ def train_retinex(config, device):
         train_loader=train_loader,
         eval_loader=eval_loader,
         epochs=config['epochs'],
-        lr=config['start_lr'],
+        start_lr=config['start_lr'],
         save_dir=os.path.join(config['checkpoint_dir'], 'Relight'),
-        phase='Relight'
+        sample_dir = config['sample_dir'],
+        phase='Relight',
+        accumulation_step=config['accumulation_step']
     )
     
     print("[*] Training completed!")

@@ -1,14 +1,15 @@
 import os
 import json
 import torch
-from models import LowlightEnhance
+from models import *
 from utils import *
 from train import train_retinex
 from test import test_retinex
+import argparse
 
-def main():
+def main(config_path='config/eval_config.json'):
     # 加载配置
-    config = load_config('config.json')
+    config = load_config(config_path)
     
     # 设置设备
     if config['use_gpu'] and torch.cuda.is_available():
@@ -29,4 +30,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    argparse = argparse.ArgumentParser()
+    argparse.add_argument('--config', type=str, default='config/eval_config.json', help='Path to the config file')
+    args = argparse.parse_args()
+    config_path = 'config/train_config.json'
+    config_path = 'config/eval_config.json'
+    main(config_path)

@@ -10,6 +10,6 @@
     "checkpoint_dir": "./checkpoint",
 
     "test_dir": "dataset/lol_dataset",
-    "save_dir": "./test_results",
+    "sample_dir": "./sample",
     "decom": 0
 }

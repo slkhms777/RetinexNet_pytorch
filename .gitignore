@@ -11,3 +11,9 @@ wheels/
 
 # 忽略数据集
 dataset/
+# 忽略ckpt
+checkpoint/
+# 忽略test_results
+test_results/
+# 忽略sample
+sample

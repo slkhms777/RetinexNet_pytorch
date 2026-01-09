@@ -1,14 +1,41 @@
 import json
 import os
+import numpy as np
+import torch
 from torch.utils.data import Dataset, DataLoader
 from PIL import Image
 from torchvision import transforms
+import random
+
+def data_augmentation(image, mode):
+    """8种数据增强模式"""
+    if mode == 0:
+        return image.copy()
+    elif mode == 1:
+        return np.flipud(image).copy()
+    elif mode == 2:
+        return np.rot90(image).copy()
+    elif mode == 3:
+        image = np.rot90(image)
+        return np.flipud(image).copy()
+    elif mode == 4:
+        return np.rot90(image, k=2).copy()
+    elif mode == 5:
+        image = np.rot90(image, k=2)
+        return np.flipud(image).copy()
+    elif mode == 6:
+        return np.rot90(image, k=3).copy()
+    elif mode == 7:
+        image = np.rot90(image, k=3)
+        return np.flipud(image).copy()
+
 
 class LOLDataset(Dataset):
-    def __init__(self, root_dir, split="train", transform=None):
+    def __init__(self, root_dir, split="train", patch_size=None, transform=None):
         """
         root_dir: 数据集根目录
         split: "train" 或 "eval"
+        patch_size: 训练时的patch大小（仅在split='train'时使用）
         transform: 可选的图像变换
         """
         if split == "train":
@@ -20,59 +47,63 @@ class LOLDataset(Dataset):
 
         self.low_dir = os.path.join(base_dir, 'low')
         self.high_dir = os.path.join(base_dir, 'high')
-        
-        IMG_EXTENSIONS = {'.png', '.jpg', '.jpeg'}
-        
-        self.low_images = sorted(
-            f for f in os.listdir(self.low_dir)
-            if os.path.splitext(f)[1].lower() in IMG_EXTENSIONS
-        )
-        self.high_images = sorted(
-            f for f in os.listdir(self.high_dir)
-            if os.path.splitext(f)[1].lower() in IMG_EXTENSIONS
-        )
-
-        # 可选：添加一致性检查（推荐）
-        assert len(self.low_images) == len(self.high_images), \
-            f"低光图像数量 ({len(self.low_images)}) 与高光图像数量 ({len(self.high_images)}) 不匹配！"
-        assert self.low_images == self.high_images, \
-            "低光和高光文件名不一致，请检查数据集结构！"
-
+        self.split = split
+        self.patch_size = patch_size
         self.transform = transform
 
+        valid_extensions = ('.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff')
+        self.low_images = sorted([f for f in os.listdir(self.low_dir) if f.lower().endswith(valid_extensions)])
+        self.high_images = sorted([f for f in os.listdir(self.high_dir) if f.lower().endswith(valid_extensions)])
+
     def __len__(self):
+        if self.split == 'train' and self.patch_size:
+            return len(self.low_images) * 10
         return len(self.low_images)
 
     def __getitem__(self, idx):
-        low_path = os.path.join(self.low_dir, self.low_images[idx])
-        high_path = os.path.join(self.high_dir, self.high_images[idx])
-        low_img = Image.open(low_path).convert('RGB')
-        high_img = Image.open(high_path).convert('RGB')
-        if self.transform:
-            low_img = self.transform(low_img)
-            high_img = self.transform(high_img)
-        return {'low': low_img, 'high': high_img}
+        if self.split == 'train' and self.patch_size:
+            image_idx = idx % len(self.low_images)
+            low_path = os.path.join(self.low_dir, self.low_images[image_idx])
+            high_path = os.path.join(self.high_dir, self.high_images[image_idx])
 
-def get_lol_dataloader(root_dir="dataset/lol_dataset", split="train", batch_size=8, shuffle=True, num_workers=4, transform=None):
+            low_img = np.array(Image.open(low_path).convert('RGB'), dtype=np.float32) / 255.0
+            high_img = np.array(Image.open(high_path).convert('RGB'), dtype=np.float32) / 255.0
+
+            h, w, _ = low_img.shape
+            x = random.randint(0, max(0, h - self.patch_size))
+            y = random.randint(0, max(0, w - self.patch_size))
+
+            low_patch = low_img[x:x+self.patch_size, y:y+self.patch_size, :]
+            high_patch = high_img[x:x+self.patch_size, y:y+self.patch_size, :]
+
+            rand_mode = random.randint(0, 7)
+            low_patch = data_augmentation(low_patch, rand_mode)
+            high_patch = data_augmentation(high_patch, rand_mode)
+
+            low_patch = torch.from_numpy(low_patch).permute(2, 0, 1).float()
+            high_patch = torch.from_numpy(high_patch).permute(2, 0, 1).float()
+        else:
+            low_path = os.path.join(self.low_dir, self.low_images[idx])
+            high_path = os.path.join(self.high_dir, self.high_images[idx])
+
+            low_img = np.array(Image.open(low_path).convert('RGB'), dtype=np.float32) / 255.0
+            high_img = np.array(Image.open(high_path).convert('RGB'), dtype=np.float32) / 255.0
+
+            low_patch = torch.from_numpy(low_img).permute(2, 0, 1).float()
+            high_patch = torch.from_numpy(high_img).permute(2, 0, 1).float()
+
+        return {'low': low_patch, 'high': high_patch}
+
+
+def get_lol_dataloader(root_dir="lol_dataset", split="train", batch_size=8, shuffle=True, 
+                       num_workers=4, transform=None, patch_size=None):
+    """获取LOL数据集DataLoader"""
     if not os.path.exists(root_dir):
-        raise RuntimeError("请先下载lol-dataset数据集并解压到指定目录。")
-    
-    if transform is None:
-        transform = transforms.Compose([
-            transforms.ToTensor(),
-            # 水平翻转增强（仅训练集）
-            transforms.RandomHorizontalFlip() if split == "train" else transforms.Lambda(lambda x: x)
-        ])
+        raise RuntimeError(f"未找到数据集目录: {root_dir}，请先下载并解压。")
 
-    dataset = LOLDataset(root_dir, split=split, transform=transform)
-    return DataLoader(
-        dataset,
-        batch_size=batch_size,
-        shuffle=shuffle,
-        num_workers=num_workers,
-        drop_last=True,
-        pin_memory=True
-    )
+    dataset = LOLDataset(root_dir, split=split, patch_size=patch_size, transform=transform)
+    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle,
+                      num_workers=num_workers, drop_last=True, pin_memory=True)
 
 def load_config(config_path='config.json'):
     """加载配置文件"""
@@ -83,3 +114,15 @@ def load_config(config_path='config.json'):
         config = json.load(f)
     
     return config
+
+if __name__ == '__main__':
+    config_path = 'config/train_config.json'
+    # 加载配置
+    config = load_config(config_path)
+    
+    dataloader = get_lol_dataloader(config['data_dir'], patch_size=config['patch_size'])
+    sum = 0
+    for data in dataloader:
+        print(data['low'].shape, data['high'].shape)
+        sum += data['low'].shape[0]
+    print(sum) #4848
