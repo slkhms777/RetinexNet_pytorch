@@ -33,6 +33,7 @@ if __name__ == '__main__':
     argparse = argparse.ArgumentParser()
     argparse.add_argument('--config', type=str, default='config/test_config.json', help='Path to the config file')
     args = argparse.parse_args()
-    config_path = 'config/train_config.json'
-    config_path = 'config/test_config.json'
+    # config_path = 'config/train_config.json'
+    # config_path = 'config/test_config.json'
+    config_path = args.config
     main(config_path)

@@ -4,6 +4,7 @@ import torch.optim as optim
 import os
 import time
 import numpy as np
+from tqdm import tqdm
 from .DecomNet import DecomNet
 from .RelightNet import RelightNet
 
@@ -101,7 +102,7 @@ class LowlightEnhance:
         
         return loss_Relight
     
-    def train(self, train_loader, eval_loader, epochs, start_lr, save_dir, sample_dir, phase='Decom', accumulation_step=1):
+    def train(self, train_loader, eval_loader, epochs, start_lr, save_dir, sample_dir, phase='Decom', accumulation_step=1, eval_every_epoch=10):
         """
         phase: 'Decom' or 'Relight'
         accumulation_step: 梯度累积步数
@@ -139,46 +140,47 @@ class LowlightEnhance:
             
             epoch_loss = 0
             start_time = time.time()
-            
-            for batch_idx, batch in enumerate(train_loader):
-                x_low = batch['low'].to(self.device)
-                x_high = batch['high'].to(self.device)
+            with tqdm(train_loader, dynamic_ncols=True) as tqdmTrainLoader:
+                for batch_idx, batch in enumerate(tqdmTrainLoader):
+                    x_low = batch['low'].to(self.device)
+                    x_high = batch['high'].to(self.device)
+                    
+                    if phase == 'Decom':
+                        R_low, I_low, R_high, I_high, I_delta = self.model(x_low, x_high)
+                        loss = self.get_loss_decom(x_low, x_high, R_low, I_low, R_high, I_high)
+                    else:
+                        # 训练 RelightNet 时，DecomNet 输出需要 detach()
+                        with torch.no_grad():
+                            R_low, I_low, _, _, _ = self.model(x_low, None)
+                        R_low = R_low.detach()
+                        I_low = I_low.detach()
+                        I_delta = self.model.RelightNet(I_low, R_low)
+                        loss = self.get_loss_relight(x_low, x_high, R_low, I_delta)
+                    
+                    # 梯度累积
+                    loss = loss / accumulation_step
+                    loss.backward()
+                    
+                    # 累积步数后更新
+                    if (batch_idx + 1) % accumulation_step == 0:
+                        optimizer.step()
+                        optimizer.zero_grad()
+                    
+                    epoch_loss += loss.item() * accumulation_step
+                    tqdmTrainLoader.set_postfix({
+                        'epoch': f'{epoch+1}/{epochs}',
+                        'loss': f'{loss.item() * accumulation_step:.6f}', 
+                        'lr': f'{current_lr:.6f}'
+                    })
                 
-                if phase == 'Decom':
-                    R_low, I_low, R_high, I_high, I_delta = self.model(x_low, x_high)
-                    loss = self.get_loss_decom(x_low, x_high, R_low, I_low, R_high, I_high)
-                else:
-                    # 训练 RelightNet 时，DecomNet 输出需要 detach()
-                    with torch.no_grad():
-                        R_low, I_low, _, _, _ = self.model(x_low, None)
-                    R_low = R_low.detach()
-                    I_low = I_low.detach()
-                    I_delta = self.model.RelightNet(I_low, R_low)
-                    loss = self.get_loss_relight(x_low, x_high, R_low, I_delta)
-                
-                # 梯度累积
-                loss = loss / accumulation_step
-                loss.backward()
-                
-                # 累积步数后更新
-                if (batch_idx + 1) % accumulation_step == 0:
-                    optimizer.step()
-                    optimizer.zero_grad()
-                
-                epoch_loss += loss.item() * accumulation_step
-                
-                if (batch_idx + 1) % 10 == 0:
-                    print(f'{phase} Epoch: [{epoch+1}/{epochs}] [{batch_idx+1}/{len(train_loader)}] '
-                          f'Loss: {loss.item() * accumulation_step:.6f} LR: {current_lr:.6f} Time: {time.time()-start_time:.2f}s')
-            
             avg_loss = epoch_loss / len(train_loader)
             print(f'phase {phase}, Epoch {epoch+1} Average Loss: {avg_loss:.6f}')
             
             # Save checkpoint
-            if (epoch + 1) % 10 == 0:
+            if (epoch + 1) % eval_every_epoch == 0:
                 self.save_model(save_dir, phase, epoch + 1)
                 if eval_loader is not None and phase == 'Relight':
-                    self.test(eval_loader, os.path.join(sample_dir, f'epoch_{epoch}_eval_results'), decom_flag=False)
+                    self.test(eval_loader, os.path.join(sample_dir, f'epoch_{epoch+1}_eval_results'), decom_flag=False)
     
     def save_model(self, save_dir, phase, epoch):
         os.makedirs(save_dir, exist_ok=True)
